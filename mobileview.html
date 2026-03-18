@@ -641,46 +641,55 @@
       .slider-container {
         position: relative;
         width: 100%;
-        height: auto;
-        margin-bottom: 25px;
+        height: 55vh;
+        max-height: 400px;
+        margin-bottom: 35px;
+        perspective: 1000px;
       }
 
       .slider {
-        display: flex;
-        overflow-x: auto;
-        gap: 15px;
-        padding: 0 15px 10px 15px;
-        scrollbar-width: none;
-        -ms-overflow-style: none;
-        scroll-snap-type: x mandatory;
-        align-items: stretch;
-      }
-
-      .slider::-webkit-scrollbar {
-        display: none;
+        position: relative;
+        width: 100%;
+        height: 100%;
+        transform-style: preserve-3d;
       }
 
       .slide {
-        position: relative;
-        flex: 0 0 calc(55% - 10px);
+        position: absolute;
+        top: 5%;
+        left: 50%;
+        width: 55%;
         aspect-ratio: 2/3;
+        margin-left: -27.5%;
         border-radius: 12px;
         overflow: hidden;
         cursor: pointer;
-        transition:
-          transform 0.2s ease,
-          box-shadow 0.2s ease;
-        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.4);
-        scroll-snap-align: start;
-        transform-style: flat;
-        opacity: 1;
+        transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.4s ease, box-shadow 0.4s ease;
+        opacity: 0;
+        transform: scale(0.8) translateZ(-100px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
       }
 
-      .slide:hover {
-        transform: translateY(-5px);
+      .slide.active {
+        opacity: 1;
+        transform: scale(1) translateZ(0);
+        z-index: 10;
         box-shadow:
-          0 8px 25px rgba(0, 0, 0, 0.5),
-          0 0 15px var(--primary-glow);
+          0 0 30px var(--primary-glow),
+          0 10px 30px rgba(0, 0, 0, 0.8);
+        border: 2px solid var(--primary-color);
+      }
+
+      .slide.prev {
+        opacity: 0.6;
+        transform: translateX(-65%) scale(0.85) translateZ(-50px) rotateY(15deg);
+        z-index: 5;
+      }
+
+      .slide.next {
+        opacity: 0.6;
+        transform: translateX(65%) scale(0.85) translateZ(-50px) rotateY(-15deg);
+        z-index: 5;
       }
 
       .slide img {
@@ -721,6 +730,31 @@
         font-size: 12px;
         font-weight: 500;
         color: var(--text-secondary);
+      }
+
+      .slider-indicators {
+        position: absolute;
+        bottom: -20px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 8px;
+        z-index: 20;
+      }
+
+      .indicator {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: rgba(255, 255, 255, 0.3);
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+
+      .indicator.active {
+        background-color: var(--primary-color);
+        transform: scale(1.2);
+        box-shadow: 0 0 8px var(--primary-glow);
       }
 
       /* MOOD BOT CSS (Ye naya hai) */
@@ -9189,14 +9223,37 @@
         return card;
       }
 
+      let touchStartX = 0;
+      let touchEndX = 0;
+
+      function handleSwipe() {
+        if (touchEndX < touchStartX - 50) {
+          goToSlide(currentSlide + 1);
+          startSlider(document.querySelectorAll("#slider .slide").length);
+        }
+        if (touchEndX > touchStartX + 50) {
+          goToSlide(currentSlide - 1);
+          startSlider(document.querySelectorAll("#slider .slide").length);
+        }
+      }
+
       function updateSlider(content) {
         const sliderContainer = document.getElementById("slider-container");
-
-        sliderContainer.innerHTML = `<div class="slider" id="slider"></div>`;
+        sliderContainer.innerHTML = `<div class="slider" id="slider"></div><div class="slider-indicators" id="slider-indicators"></div>`;
 
         const slider = document.getElementById("slider");
+        const indicatorsContainer = document.getElementById("slider-indicators");
 
-        const recentItems = content.slice(0, 10); // Show more items since it's scrollable
+        sliderContainer.addEventListener("touchstart", (e) => {
+          touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+
+        sliderContainer.addEventListener("touchend", (e) => {
+          touchEndX = e.changedTouches[0].screenX;
+          handleSwipe();
+        }, { passive: true });
+
+        const recentItems = content.slice(0, 10);
 
         if (recentItems.length === 0) {
           sliderContainer.style.display = "none";
@@ -9204,21 +9261,32 @@
         }
 
         sliderContainer.style.display = "block";
-
         slider.innerHTML = "";
+        indicatorsContainer.innerHTML = "";
 
         recentItems.forEach((item, index) => {
           const slide = document.createElement("div");
-
           slide.className = "slide";
 
-          const languageInfo = item.language ? `・ ${item.language}` : "";
+          const indicator = document.createElement("div");
+          indicator.className = "indicator";
+          indicator.onclick = () => {
+            goToSlide(index);
+            startSlider(recentItems.length);
+          };
 
-          slide.innerHTML = `<img src="${item.poster || item.backdrop}" alt="${item.title}" loading="lazy"><div class="slide-overlay"><div class="slide-title">${item.title}</div><div class="slide-meta">★ ${item.rating || "N/A"} ・ ${item.year || "Unknown"}${languageInfo}</div></div>`;
+          const languageInfo = item.language ? `・ ${item.language}` : "";
+          const bgImg = item.poster || item.backdrop;
+
+          slide.innerHTML = `<img src="${bgImg}" alt="${item.title}" loading="lazy"><div class="slide-overlay"><div class="slide-title">${item.title}</div><div class="slide-meta">★ ${item.rating || "N/A"} ・ ${item.year || "Unknown"}${languageInfo}</div></div>`;
 
           slide.onclick = (e) => {
+            if (!slide.classList.contains("active")) {
+              goToSlide(index);
+              startSlider(recentItems.length);
+              return;
+            }
             e.currentTarget.classList.add("card-clicked");
-
             setTimeout(() => {
               seriesTypes.includes(item.type)
                 ? showSeriesDetail(item)
@@ -9227,19 +9295,46 @@
           };
 
           slider.appendChild(slide);
+          indicatorsContainer.appendChild(indicator);
         });
 
-        // Auto-run if needed, but since it's user scrollable, we can just let them scroll.
-        if (sliderInterval) clearInterval(sliderInterval);
+        startSlider(recentItems.length);
+        goToSlide(0);
       }
 
       function goToSlide(index) {
-        // No-op for scrollable slider
+        const slides = document.querySelectorAll("#slider .slide");
+        if (slides.length === 0) return;
+
+        currentSlide = index;
+        const totalSlides = slides.length;
+
+        if (currentSlide >= totalSlides) currentSlide = 0;
+        else if (currentSlide < 0) currentSlide = totalSlides - 1;
+
+        slides.forEach((slide, i) => {
+          slide.className = "slide";
+          if (i === currentSlide) {
+            slide.classList.add("active");
+          } else if (i === (currentSlide - 1 + totalSlides) % totalSlides) {
+            slide.classList.add("prev");
+          } else if (i === (currentSlide + 1) % totalSlides) {
+            slide.classList.add("next");
+          }
+        });
+
+        document.querySelectorAll("#slider-indicators .indicator").forEach((ind, i) =>
+          ind.classList.toggle("active", i === currentSlide),
+        );
       }
 
       function startSlider(count) {
-        // No-op for scrollable slider
         if (sliderInterval) clearInterval(sliderInterval);
+        if (count <= 1) return;
+
+        sliderInterval = setInterval(() => {
+          goToSlide(currentSlide + 1);
+        }, 5000);
       }
 
       function showDetail(item, isFromHistory = false) {
@@ -11236,12 +11331,6 @@
         }
       });
 
-      // Anti-debugger loop
-      (function () {
-        setInterval(function () {
-          debugger;
-        }, 100);
-      })();
     </script>
   </body>
 </html>
