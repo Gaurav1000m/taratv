@@ -1,0 +1,12 @@
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^([^\.]+)$ $1.html [NC,L]
+
+# Prevent directory indexing
+Options -Indexes
+
+# Protect .htaccess file
+<Files .htaccess>
+Order allow,deny
+Deny from all
+</Files>
